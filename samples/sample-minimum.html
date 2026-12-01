@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <title>UNITAROjs</title>
 <meta name="viewport" content="width=device-width,user-scalable=no" />
-<script src="../js/unitaro.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/oosamanet/unitaroJS@master/js/unitaro.js"></script>
 </head>
 <body style="margin:0">
 <script>
@@ -11,16 +11,19 @@
 var PLAYER={
   w:20,
   h:20,
-  color:'red',
-  speed:10,
-  init:function(x,y){
-    this.x=x;
-    this.y=y;
-    this.tx=x;
-    this.ty=y;
+  color: 'red',
+  init: function(x, y) {
+    this.x = x;
+    this.y = y;
+    this.velocityY = 0; // 初期速度を0に設定
+    this.accelerationY = 0.1; // 下方向の加速度を設定
   },
-  update:function(){
-  },
+  update: function() {
+    // 下方向に加速度を適用
+    this.velocityY += this.accelerationY;
+    // 位置を更新
+    this.y += this.velocityY;
+  }
 };
 
 var APP = {

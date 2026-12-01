@@ -8,45 +8,83 @@
 <body style="margin:0">
 <script>
 
-var FIRE={
-  w:20,
-  h:20,
-  color:'red',
-  speed:10,
-  init:function(x,y){
-    this.x=x;
-    this.y=y;
+var PLAYER={
+  w:30,
+  h:30,
+  color:'blue',
+  speed:5,
+  type:'player',
+  init:function(){
+    // 画面の一番左に配置
+    this.x = 40;
+    this.y = app.HEIGHT / 2;
   },
-  update:function(){
-    this.y -= this.speed;
-    if (this.y < this.target){
-      for (var i=0;i<16;i++){
-	    new Task(FIRE_SUB,this.x,this.y,i*360/16);
-      }
+  update:function(age){
+    // クリックしている間は上に上がる、離している間は下に下がる
+    if (app.isPressing){
+      this.y -= this.speed;
+    } else {
+      this.y += this.speed;
+    }
+    // 画面外に出ないようにする
+    if (this.y < this.h/2){
+      this.y = this.h/2;
+    }
+    if (this.y > app.HEIGHT - this.h/2){
+      this.y = app.HEIGHT - this.h/2;
+    }
+  },
+  onhit: function(x,y,type,other){
+    // 敵に当たったらゲームオーバー
+    if (type == 'enemy'){
+      app.gameOver = true;
+    }
+  }
+};
+
+var ENEMY={
+  w:40,
+  h:40,
+  color:'yellow',
+  speed:5,
+  type:'enemy',
+  init:function(y){
+    // 右端から出現
+    this.x = app.WIDTH + this.w/2;
+    this.y = y;
+    // スコアに応じて速度を上げる（最大8まで）
+    var speedBonus = Math.min(app.score / 15, 1) * 3; // スコア15点で最大速度
+    this.speed = 5 + speedBonus;
+  },
+  update:function(age){
+    // 左に移動
+    this.x -= this.speed;
+    // 画面外に出たら削除
+    if (this.x < -this.w/2){
       this.stop();
     }
   },
 };
 
-var FIRE_SUB={
-  w:20,
-  h:20,
-  color:'red',
-  speed:10,
-  init:function(x,y,dir){
-    this.x=x;
-    this.y=y;
-    this.dir=dir;
+var BIG_ENEMY={
+  w:80,
+  h:80,
+  color:'orange',
+  speed:4,
+  type:'enemy',
+  init:function(y){
+    // 右端から出現
+    this.x = app.WIDTH + this.w/2;
+    this.y = y;
+    // スコアに応じて速度を上げる（最大7まで）
+    var speedBonus = Math.min(app.score / 20, 1) * 3;
+    this.speed = 4 + speedBonus;
   },
   update:function(age){
-    if (age%2==0){
-      this.color="rgb(255,28,28)";
-    }else{
-      this.color="rgb(255,128,128)";
-	}
-    this.x += Math.cos(Math.PI*2*this.dir / 360.0) * this.speed;
-    this.y -= Math.sin(Math.PI*2*this.dir / 360.0) * this.speed;
-    if (this.x < -20 || this.x > app.WIDTH || this.y < -20 || this.y > app.HEIGHT){
+    // 左に移動
+    this.x -= this.speed;
+    // 画面外に出たら削除
+    if (this.x < -this.w/2){
       this.stop();
     }
   },
@@ -55,18 +93,99 @@ var FIRE_SUB={
 var APP = {
   WIDTH: 320,
   HEIGHT: 500,
+  isPressing: false,
+  player: null,
+  enemyTimer: 0,
+  score: 0,
+  gameOver: false,
   init: function(){
+    // プレイヤーを生成
+    this.player = new Task(PLAYER);
+    this.player.type = 'player';
   },
   update: function(age){
-    Canvas.box(0,0,this.WIDTH,this.HEIGHT,"rgb(40,40,40)");
-    Canvas.box(10,10,this.WIDTH-20,this.HEIGHT-20,"rgb(0,0,0)");
-    Canvas.textout(50,20,"Fireworks sample","yellow",100);
+    // 背景
+    Canvas.box(0,0,this.WIDTH,this.HEIGHT,"rgb(50,50,50)");
+    Canvas.box(10,10,this.WIDTH-20,this.HEIGHT-20,"rgb(20,20,20)");
+    
+    if (this.gameOver){
+      Canvas.textout(80,this.HEIGHT/2 - 40,"GAME OVER","red",100);
+      Canvas.textout(60,this.HEIGHT/2 - 10,"Score: " + this.score,"white",80);
+      Canvas.textout(50,this.HEIGHT/2 + 30,"Click to Restart","yellow",60);
+      return;
+    }
+    
+    // スコア表示
+    Canvas.textout(10,10,"Score: " + this.score,"white",60);
+    
+    // 難易度に応じて敵の生成間隔を調整
+    // スコアが高いほど間隔が短くなる（最小10フレーム = 0.5秒）
+    var baseInterval = 40; // 初期間隔（2秒）
+    var minInterval = 10; // 最小間隔（0.5秒）
+    var difficulty = Math.min(this.score / 8, 1); // 0から1の間
+    var enemyInterval = baseInterval - (baseInterval - minInterval) * difficulty;
+    
+    // 定期的に敵を生成
+    this.enemyTimer++;
+    if (this.enemyTimer >= enemyInterval){
+      this.enemyTimer = 0;
+      
+      // たまにでかいオレンジ色の敵を生成（15%の確率）
+      if (Math.random() < 0.15){
+        var bigEnemyY = 80 + Math.random() * (this.HEIGHT - 160);
+        var bigEnemy = new Task(BIG_ENEMY, bigEnemyY);
+      } else {
+        // スコアが高いほど複数の敵を同時に生成する可能性が上がる
+        var enemyCount = 1;
+        if (this.score > 15 && Math.random() < 0.4){
+          enemyCount = 2; // 15点以上で40%の確率で2体
+        }
+        if (this.score > 40 && Math.random() < 0.3){
+          enemyCount = 3; // 40点以上で30%の確率で3体
+        }
+        
+        // 敵を生成
+        for (var i = 0; i < enemyCount; i++){
+          var enemyY = 50 + Math.random() * (this.HEIGHT - 100);
+          var enemy = new Task(ENEMY, enemyY);
+        }
+      }
+    }
+    
+    // 衝突判定
+    this.hitcheck_all('player', 'enemy');
+    
+    // スコアを更新（時間経過で増える）
+    if (age % 20 == 0){
+      this.score++;
+    }
   },
   onclick: function(x,y){
-    var self=this;
-    //クリックされた時に呼ばれる関数
-    this.fire=new Task(FIRE,x,app.HEIGHT);
-    this.fire.target = y;
+    // ゲームオーバー中なら再開
+    if (this.gameOver){
+      this.restart();
+      return;
+    }
+    // クリック開始
+    this.isPressing = true;
+  },
+  onclickend: function(){
+    // クリック終了
+    this.isPressing = false;
+  },
+  restart: function(){
+    // ゲームをリセット
+    this.gameOver = false;
+    this.score = 0;
+    this.enemyTimer = 0;
+    this.isPressing = false;
+    
+    // すべての敵を削除
+    TaskManager.clear();
+    
+    // プレイヤーを再生成
+    this.player = new Task(PLAYER);
+    this.player.type = 'player';
   }
 };
 
