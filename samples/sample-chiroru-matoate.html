@@ -1,0 +1,221 @@
+<html>
+<head>
+<meta charset="utf-8">
+<title>UNITAROjs - Chiroru Fireworks Matoate</title>
+<meta name="viewport" content="width=device-width,user-scalable=no" />
+<script src="../js/unitaro.js"></script>
+</head>
+<body style="margin:0">
+<script>
+
+// 「チロルの花火で的あて」
+// sample-fireworks.html の改造版。
+// クリックした高さで花火を開かせ、動く星（的）に近ければ命中。
+// 制限時間30秒でスコアを競う。
+
+var COLORS = ['rgb(255,80,80)','rgb(80,200,255)','rgb(255,220,80)','rgb(140,255,140)','rgb(255,140,255)'];
+
+var FIRE={
+  w:6,
+  h:14,
+  color:'rgb(255,255,220)',
+  speed:12,
+  init:function(x,y){
+    this.x=x;
+    this.y=y;
+  },
+  update:function(){
+    this.y -= this.speed;
+    if (this.y < this.target){
+      var c = COLORS[Math.floor(Math.random()*COLORS.length)];
+      for (var i=0;i<16;i++){
+	    new Task(FIRE_SUB,this.x,this.y,i*360/16,c);
+      }
+      // 的との距離で命中判定
+      if (app.mato && app.mato.live){
+        var dx = this.x - app.mato.x;
+        var dy = this.y - app.mato.y;
+        if (Math.sqrt(dx*dx+dy*dy) < 60){
+          app.score += 100;
+          new Task(POP,this.x,this.y);
+          app.spawnMato();
+        }
+      }
+      this.stop();
+    }
+  },
+};
+
+var FIRE_SUB={
+  w:8,
+  h:8,
+  speed:6,
+  init:function(x,y,dir,color){
+    this.x=x;
+    this.y=y;
+    this.dir=dir;
+    this.baseColor=color;
+    this.color=color;
+  },
+  update:function(age){
+    if (age%2==0){
+      this.color=this.baseColor;
+    }else{
+      this.color="rgb(255,255,255)";
+	}
+    this.x += Math.cos(Math.PI*2*this.dir / 360.0) * this.speed;
+    this.y -= Math.sin(Math.PI*2*this.dir / 360.0) * this.speed;
+    if (this.x < -20 || this.x > app.WIDTH || this.y < -20 || this.y > app.HEIGHT){
+      this.stop();
+    }
+  },
+};
+
+var MATO={
+  w:28,
+  h:28,
+  color:'gold',
+  init:function(x,y,dir,speed){
+    this.x=x;
+    this.y=y;
+    this.dir=dir;
+    this.speed=speed;
+  },
+  update:function(){
+    this.x += this.speed * this.dir;
+    if (this.x < 24){ this.x = 24; this.dir = 1; }
+    if (this.x > app.WIDTH-24){ this.x = app.WIDTH-24; this.dir = -1; }
+  },
+  draw:function(){
+    Canvas.setFont("28px bold");
+    Canvas.textout(this.x,this.y+10,"★","gold");
+  },
+};
+
+var POP={
+  w:0,
+  h:0,
+  init:function(x,y){
+    this.x=x;
+    this.y=y;
+  },
+  update:function(age){
+    this.y -= 1;
+    if (age > 20){
+      this.stop();
+    }
+  },
+  draw:function(){
+    Canvas.setFont("16px bold");
+    Canvas.textout(this.x,this.y,"+100 HIT!","yellow");
+  },
+};
+
+var APP = {
+  WIDTH: 320,
+  HEIGHT: 500,
+  score: 0,
+  frames: 600, // 20fps x 30秒
+  over: false,
+  mato: null,
+  spawnMato: function(){
+    if (this.mato && this.mato.live){
+      this.mato.stop();
+    }
+    var x = 40 + Math.random()*(this.WIDTH-80);
+    var y = 60 + Math.random()*110;
+    var dir = Math.random() < 0.5 ? -1 : 1;
+    var speed = 2 + Math.min(3, this.score/500);
+    this.mato = new Task(MATO,x,y,dir,speed);
+  },
+  init: function(){
+    this.spawnMato();
+  },
+  update: function(age){
+    Canvas.box(0,0,this.WIDTH,this.HEIGHT,"rgb(40,40,40)");
+    Canvas.box(10,10,this.WIDTH-20,this.HEIGHT-20,"rgb(0,0,30)");
+    Canvas.box(10,this.HEIGHT-40,this.WIDTH-20,30,"rgb(20,60,20)");
+    Canvas.setFont("14px bold");
+    Canvas.textout(70,32,"SCORE "+this.score,"yellow");
+    Canvas.textout(255,32,"TIME "+Math.max(0,Math.ceil(this.frames/20)),"yellow");
+    Canvas.setFont("24px bold");
+    Canvas.textout(this.WIDTH/2,this.HEIGHT-14,"🐱","white");
+    if (!this.over){
+      this.frames--;
+      if (this.frames <= 0){
+        this.over = true;
+      }
+    }else{
+      Canvas.setFont("28px bold");
+      Canvas.textout(this.WIDTH/2,220,"TIME UP!","rgb(255,120,120)");
+      Canvas.setFont("18px bold");
+      Canvas.textout(this.WIDTH/2,260,"SCORE "+this.score,"yellow");
+      Canvas.textout(this.WIDTH/2,300,"click to restart","white");
+    }
+  },
+  onclick: function(x,y){
+    if (this.over){
+      this.score = 0;
+      this.frames = 600;
+      this.over = false;
+      this.spawnMato();
+      return;
+    }
+    if (y < this.HEIGHT-50){
+      var fire = new Task(FIRE,x,app.HEIGHT-40);
+      fire.target = y;
+    }
+  }
+};
+
+window.addEventListener('load',function(){
+	window.app = new App(APP);
+},false);
+
+/*
+ * ================= 改造アイデア集 =================
+ * このゲームは「いじる前提」で作ってあります。
+ * 上から順に難しくなるので、できそうなところから試してみよう。
+ *
+ * ★ かんたん（数字を変えるだけ）
+ * 1. 命中しやすく／難しくする
+ *    → FIRE の update にある「< 60」が命中範囲。当たり判定の基本は「2点の距離」。
+ * 2. 制限時間を変える
+ *    → APP の frames が 600 = 20fps × 30秒。60秒にしたければ 1200。
+ * 3. 的の速さを変える
+ *    → APP の spawnMato にある speed の「2 +」の部分。
+ * 4. 花火を豪華にする
+ *    → FIRE の update の for ループ「i<16」が粒の数。32にすると倍の粒が出る。
+ * 5. 得点を変える
+ *    → FIRE の update の「app.score += 100」。
+ *
+ * ★★ ちょっと工夫（変数と条件を足す）
+ * 6. コンボを作る
+ *    → APP に combo という変数を足し、連続命中で得点を倍にする。
+ *      「外したらコンボが消える」を作るには、外れたこと自体を判定する必要がある。そこが考えどころ。
+ * 7. 命中するたびに的を小さくする
+ *    → MATO の draw にある文字の大きさ「28px」を変数にして、命中ごとに小さくする。
+ * 8. 残り10秒で焦らせる
+ *    → APP の update で frames が 200 を切ったら、TIME の文字を赤く変えてみる。
+ * 9. ハイスコアを表示する
+ *    → APP に hiscore を持ち、TIME UP の画面で今回のスコアと並べて出す。
+ *
+ * ★★★ チャレンジ（仕組みを変える）
+ * 10. 的を2つ出す
+ *    → app.mato は今は1つだけ。配列にして管理すると、命中判定もループになる。
+ * 11. 風を吹かせる
+ *    → FIRE や FIRE_SUB の update で x を少しずつずらすと、花火が風に流れる。
+ *      風向きを画面に表示すると、狙いを修正するゲーム性が生まれる。
+ * 12. 連射を制限する
+ *    → 同時に打ち上げられる花火を3発までにすると、撃つタイミングを考えるようになる。
+ *      「今何発飛んでいるか」を数えるには、タスクの管理方法を工夫する必要がある。
+ * 13. 音を鳴らす
+ *    → ライブラリの音の仕組みを調べて、命中した瞬間に音を鳴らしてみる。
+ *
+ * どれも「まず数字を変える → 変数を足す → タスクを足す」の順で考えると作りやすい。
+ * ==================================================
+ */
+
+</script>
+</body>
+</html>
